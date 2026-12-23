@@ -107,8 +107,8 @@ def test_litellm_model_cost_tracking_ignore_errors():
 
 
 def test_litellm_model_cost_validation_zero_cost():
-    """Test that zero cost raises error when cost tracking is enabled."""
-    model = LitellmTextbasedModel(model_name="gpt-4o")
+    """Fork change: zero cost raises only in strict mode (`cost_tracking='error'`)."""
+    model = LitellmTextbasedModel(model_name="gpt-4o", cost_tracking="error")
 
     with patch("litellm.completion") as mock_completion:
         mock_response = Mock()
@@ -123,4 +123,26 @@ def test_litellm_model_cost_validation_zero_cost():
                 model.query(messages)
 
             assert "Cost must be > 0.0, got 0.0" in str(exc_info.value)
-            assert "MSWEA_COST_TRACKING='ignore_errors'" in str(exc_info.value)
+            assert "cost_tracking: 'error'" in str(exc_info.value)
+
+
+def test_litellm_model_cost_zero_cost_continues_by_default_fork():
+    """Fork change: zero cost (free/unregistered model) warns and continues by default."""
+    model = LitellmTextbasedModel(model_name="gpt-4o")
+
+    with patch("litellm.completion") as mock_completion:
+        mock_response = Mock()
+        mock_message = Mock()
+        mock_message.content = "```mswea_bash_command\necho test\n```"
+        mock_message.model_dump.return_value = {
+            "role": "assistant",
+            "content": "```mswea_bash_command\necho test\n```",
+        }
+        mock_response.choices = [Mock(message=mock_message)]
+        mock_response.model_dump.return_value = {"test": "response"}
+        mock_completion.return_value = mock_response
+
+        with patch("litellm.completion_cost", return_value=0.0):
+            result = model.query([{"role": "user", "content": "test"}])
+            assert result["extra"]["cost"] == 0.0
+            assert result["extra"]["actions"] == [{"command": "echo test"}]

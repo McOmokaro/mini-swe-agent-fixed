@@ -35,8 +35,9 @@ class LitellmModelConfig(BaseModel):
     """Max input tokens (used for context management). Looked up in LiteLLM's model registry if not set."""
     set_cache_control: Literal["default_end"] | None = None
     """Set explicit cache control markers, for example for Anthropic models"""
-    cost_tracking: Literal["default", "ignore_errors"] = os.getenv("MSWEA_COST_TRACKING", "default")
-    """Cost tracking mode for this model. Can be "default" or "ignore_errors" (ignore errors/missing cost info)"""
+    cost_tracking: Literal["default", "ignore_errors", "error"] = os.getenv("MSWEA_COST_TRACKING", "default")
+    """Cost tracking mode: "default" (warn and continue when cost can't be computed — fork change),
+    "ignore_errors" (silently continue), or "error" (raise)."""
     format_error_template: str = "{{ error }}"
     """Template used when the LM's output is not in the expected format."""
     observation_template: str = (
@@ -67,11 +68,33 @@ class LitellmModel:
 
     @property
     def context_window(self) -> int:
-        """Max input tokens: `config.context_window`, else from LiteLLM's model registry."""
+        """Max input tokens: `config.context_window`, else LiteLLM's model registry,
+        else `MSWEA_CONTEXT_WINDOW`, else a safe default (with a warning).
+
+        Fork change: an unknown model no longer raises here — the upstream behavior
+        killed every run at step 1 for models absent from LiteLLM's registry
+        (e.g. custom OpenAI-compatible endpoints). `config.context_window` still wins.
+        """
+        if self.config.context_window:
+            return self.config.context_window
         try:
-            return self.config.context_window or int(litellm.get_model_info(self.config.model_name)["max_input_tokens"])
-        except Exception as e:
-            raise ValueError("Please set `model.context_window`.") from e
+            return int(litellm.get_model_info(self.config.model_name)["max_input_tokens"])
+        except Exception:
+            pass
+        env_value = os.getenv("MSWEA_CONTEXT_WINDOW")
+        if env_value:
+            try:
+                return int(env_value)
+            except ValueError:
+                logger.warning("Ignoring non-integer MSWEA_CONTEXT_WINDOW=%r", env_value)
+        default = 128000
+        logger.warning(
+            "Could not look up a context window for %r in LiteLLM's registry; defaulting to "
+            "%d tokens. Set `model.context_window` or `MSWEA_CONTEXT_WINDOW` to override.",
+            self.config.model_name,
+            default,
+        )
+        return default
 
     def _query(self, messages: list[dict[str, str]], **kwargs):
         try:
@@ -131,23 +154,33 @@ class LitellmModel:
         }
 
     def _calculate_cost(self, response) -> dict[str, float]:
+        """Fork change: a model that LiteLLM cannot price (unregistered, free tier, or
+        returning cost 0) no longer kills the run in the default mode; it warns and
+        continues. `cost_tracking: 'error'` restores the strict upstream behavior."""
+        cost = 0.0
         try:
             cost = litellm.completion_cost(response, model=self.config.model_name)
             if cost <= 0.0:
-                raise ValueError(f"Cost must be > 0.0, got {cost}")
+                cost = 0.0
+                if self.config.cost_tracking == "error":
+                    raise ValueError(f"Cost must be > 0.0, got {cost}")
+                if self.config.cost_tracking != "ignore_errors":
+                    logger.warning(
+                        "Cost for %r is 0.0 (free or unregistered model); continuing.",
+                        self.config.model_name,
+                    )
         except Exception as e:
             cost = 0.0
-            if self.config.cost_tracking != "ignore_errors":
-                msg = (
-                    f"Error calculating cost for model {self.config.model_name}: {e}, perhaps it's not registered? "
-                    "You can ignore this issue from your config file with cost_tracking: 'ignore_errors' or "
-                    "globally with export MSWEA_COST_TRACKING='ignore_errors'. "
-                    "Alternatively check the 'Cost tracking' section in the documentation at "
-                    "https://klieret.short.gy/mini-local-models. "
-                    " Still stuck? Please open a github issue at https://github.com/SWE-agent/mini-swe-agent/issues/new/choose!"
-                )
+            msg = (
+                f"Error calculating cost for model {self.config.model_name}: {e}, perhaps it's not registered? "
+                "Cost tracking mode 'default' warns and continues; set cost_tracking: 'error' to make this "
+                "fatal, or 'ignore_errors' to silence the warning."
+            )
+            if self.config.cost_tracking == "error":
                 logger.critical(msg)
                 raise RuntimeError(msg) from e
+            if self.config.cost_tracking != "ignore_errors":
+                logger.warning(msg)
         return {"cost": cost}
 
     def _parse_actions(self, response) -> list[dict]:

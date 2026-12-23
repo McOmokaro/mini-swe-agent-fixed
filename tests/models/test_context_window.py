@@ -33,9 +33,18 @@ def test_registry_context_window(tmp_path, monkeypatch, model_class, kwargs):
     )
     assert model_class(**kwargs, litellm_model_registry=registry).context_window == 1234
     assert model_class(**kwargs, context_window=99).context_window == 99
+    # Fork change (litellm path only): models unknown to the registry fall back
+    # (env override, then a safe default) instead of raising. Vendor adapters
+    # (Portkey/OpenRouter/Requesty) keep the upstream strict behavior.
     for model_name in ["mswea-unknown-model", "mswea-no-window-model"]:
-        with pytest.raises(ValueError, match="model.context_window"):
-            model_class(model_name=model_name).context_window
+        if model_class is LitellmModel:
+            monkeypatch.setenv("MSWEA_CONTEXT_WINDOW", "7777")
+            assert model_class(model_name=model_name).context_window == 7777
+            monkeypatch.delenv("MSWEA_CONTEXT_WINDOW")
+            assert model_class(model_name=model_name).context_window == 128000
+        else:
+            with pytest.raises(ValueError, match="model.context_window"):
+                model_class(model_name=model_name).context_window
 
 
 @pytest.mark.parametrize(
