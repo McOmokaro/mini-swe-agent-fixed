@@ -53,8 +53,15 @@ def test_invalid_context_config():
 
 
 @pytest.mark.parametrize("context_class", ["truncate", "compact"])
-def test_unknown_context_window(agent_config, context_class):
+def test_unknown_context_window(agent_config, context_class, monkeypatch):
+    # Fork change: an unknown model no longer raises `ValueError` during context sizing.
+    # It falls back instead: explicit config -> LiteLLM registry -> MSWEA_CONTEXT_WINDOW
+    # -> safe default (128000), with a warning. The agent must construct and resolve a
+    # context window successfully (upstream expected a hard failure here).
+    monkeypatch.setenv("MSWEA_CONTEXT_WINDOW", "7777")
     model = LitellmModel(model_name="mswea-unknown-model")
+    assert model.context_window == 7777
     agent = DefaultAgent(model, LocalEnvironment(), **agent_config, context={"context_class": context_class})
-    with pytest.raises(ValueError, match="model.context_window"):
-        agent.run("task")
+    assert agent.model.context_window == 7777
+    monkeypatch.delenv("MSWEA_CONTEXT_WINDOW")
+    assert LitellmModel(model_name="mswea-unknown-model").context_window == 128000

@@ -50,4 +50,7 @@ jobs:
         run: |
           # Run pylint with errors-only flag to only fail on real errors (E and F level)
           # This will show all messages but only exit with error code for errors, not warnings/advice
-          pylint minisweagent/ --errors-only
+          # Note: target the real package path (src layout) — `minisweagent/` at the repo root
+          # does not exist; pylint then attempts module-import resolution which depends on the
+          # editable install having completed successfully.
+          pylint src/minisweagent/ --errors-only

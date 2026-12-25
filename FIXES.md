@@ -39,6 +39,21 @@ an opt-out users must know exists *before* the crash.
 behavior for anyone who wants it. (`src/minisweagent/models/litellm_model.py` +
 `LitellmModelConfig`)
 
+### CI repair — upstream workflows, stale after the `src/` migration
+
+Found by the fork's own GitHub Actions runs (failure notifications on the first pushes):
+
+- **Pylint workflow ran `pylint minisweagent/` at the repo root**, where no such path exists
+  (the package lives at `src/minisweagent/`). Where pylint's module-import fallback could
+  not resolve the editable package, it exited `F0001: No module named minisweagent/`.
+  Fixed by targeting the real path: `pylint src/minisweagent/ --errors-only`. (Locally the
+  only remaining findings are `E0401 import-error` for optional extras that CI installs
+  via `.[full]`; our changed files produce zero findings.)
+- **`tests/context/test_truncate.py::test_unknown_context_window`** asserted the old
+  hard-failure contract (raise `ValueError` during context sizing). With fix #1 the contract
+  is a fallback; the test now asserts the fallback chain (env override → safe default) and
+  that the agent constructs successfully.
+
 ## Scope
 
 - Fixes apply to the LiteLLM model path (`LitellmModel`). The vendor adapters
