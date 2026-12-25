@@ -3,7 +3,9 @@
 > commit `eea7bc9`). It fixes two defects found by tracing the unmodified harness with
 > Sentry Agent Tracing — unknown models crashed runs at step 1, and unregistered/free
 > models crashed mid-run on the cost lookup. **See [FIXES.md](FIXES.md) for the full
-> story, the tests, and how to try it.** Everything else is upstream, unmodified.
+> story, the tests, and how to try it** and [SUBMISSION.md](SUBMISSION.md) for the
+> challenge context (**deadline: December 27, 2026, 11:59 PM PST**). Everything else
+> is upstream, unmodified.
 
 <div align="center">
 <a href="https://mini-swe-agent.com/latest/"><img src="https://github.com/SWE-agent/mini-swe-agent/raw/main/docs/assets/mini-swe-agent-banner.svg" alt="mini-swe-agent banner" style="height: 7em"/></a>
