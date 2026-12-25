@@ -54,6 +54,8 @@ Found by the fork's own GitHub Actions runs (failure notifications on the first 
   is a fallback; the test now asserts the fallback chain (env override → safe default) and
   that the agent constructs successfully.
 
+> **CI receipts:** all four workflows green on `7445956` — **Pytest: `674 passed, 13 skipped, 0 failed` (113s)** · **Pylint: success** · build-docs + markdown-link check green.
+
 ## Scope
 
 - Fixes apply to the LiteLLM model path (`LitellmModel`). The vendor adapters
