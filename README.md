@@ -7,6 +7,16 @@
 > challenge context (**deadline: December 27, 2026, 11:59 PM PST**). Everything else
 > is upstream, unmodified.
 
+## ▶ Demo — what the trace found (88 seconds, recorded from real runs)
+
+**[Watch the full walkthrough (mp4)](docs/demo-walkthrough.mp4)** — or the highlights inline, straight from the frames:
+
+![the fixed fork completing the same unregistered-model path](docs/gif-fix-run.gif)
+
+![a live instrumented run — spans leaving for Sentry](docs/gif-live-traces.gif)
+
+*First: the fixed fork completing the exact path that used to crash (both fix warnings visible on screen, task done). Then: a live instrumented run — `Tracer LIVE`, spans sent to Sentry, run totals on screen. The crash that started it all is the opening scene of the full video.*
+
 <div align="center">
 <a href="https://mini-swe-agent.com/latest/"><img src="https://github.com/SWE-agent/mini-swe-agent/raw/main/docs/assets/mini-swe-agent-banner.svg" alt="mini-swe-agent banner" style="height: 7em"/></a>
 </div>
